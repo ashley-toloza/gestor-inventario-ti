@@ -1,0 +1,1050 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gestor ITSM Ligero · Inventario y Mantenimiento TI</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen antialiased">
+  <div class="max-w-7xl mx-auto px-4 py-8 space-y-8">
+    <!-- Encabezado -->
+    <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-slate-800 pb-6">
+      <div>
+        <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 mb-2">
+          <span class="h-2 w-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          ITSM Operativo · API FastAPI
+        </div>
+        <h1 class="text-2xl md:text-3xl font-bold tracking-tight text-white">
+          Gestor de Inventario y Mantenimiento TI
+        </h1>
+        <p class="text-sm text-slate-400 mt-1">
+          Control de activos asignados, estados operativos e historial de fallos, mantenimientos y respaldos.
+        </p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <input
+          id="apiBaseUrl"
+          type="text"
+          value="http://127.0.0.1:8000"
+          class="bg-slate-900 border border-slate-700 text-slate-200 text-xs rounded-lg px-3 py-2 w-52 focus:outline-none focus:border-sky-500"
+          title="URL base de la API"
+        />
+        <button
+          id="btnRefreshAll"
+          type="button"
+          class="bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-medium px-3.5 py-2 rounded-lg border border-slate-700 transition cursor-pointer"
+        >
+          Actualizar todo
+        </button>
+      </div>
+    </header>
+
+    <!-- Notificación / Toast -->
+    <div id="alertBanner" class="hidden rounded-xl border px-4 py-3 text-sm flex items-center justify-between gap-4">
+      <span id="alertText"></span>
+      <button id="btnCloseAlert" type="button" class="text-xs opacity-75 hover:opacity-100 cursor-pointer">Cerrar</button>
+    </div>
+
+    <!-- Métricas rápidas desde /equipos/resumen -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-4">
+        <p class="text-xs uppercase tracking-wider text-slate-400">Total Equipos</p>
+        <p id="statTotalEquipos" class="text-2xl font-bold text-white mt-1">0</p>
+      </div>
+      <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-4">
+        <p class="text-xs uppercase tracking-wider text-slate-400">Operativos</p>
+        <p id="statOperativos" class="text-2xl font-bold text-emerald-400 mt-1">0</p>
+      </div>
+      <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-4">
+        <p class="text-xs uppercase tracking-wider text-slate-400">En Reparación</p>
+        <p id="statReparacion" class="text-2xl font-bold text-amber-400 mt-1">0</p>
+      </div>
+      <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-4">
+        <p class="text-xs uppercase tracking-wider text-slate-400">Tickets Abiertos</p>
+        <p id="statTicketsAbiertos" class="text-2xl font-bold text-rose-400 mt-1">0</p>
+      </div>
+    </section>
+
+    <!-- Panel Detalle / Historial del Equipo Seleccionado -->
+    <section id="panelDetalleEquipo" class="hidden bg-slate-900/90 border border-sky-500/30 rounded-2xl p-5 space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-800 pb-3">
+        <div>
+          <span class="text-xs font-mono text-sky-400 uppercase">Ficha e Historial de Activo</span>
+          <h2 id="detalleTituloEquipo" class="text-lg font-bold text-white mt-0.5">Equipo</h2>
+          <p id="detalleSubtituloEquipo" class="text-xs text-slate-400"></p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            id="btnFiltrarTicketsDesdeDetalle"
+            type="button"
+            class="bg-sky-600/20 hover:bg-sky-600/30 text-sky-300 border border-sky-500/30 text-xs font-medium px-3 py-1.5 rounded-lg transition cursor-pointer"
+          >
+            Filtrar en panel de tickets
+          </button>
+          <button
+            id="btnCerrarDetalle"
+            type="button"
+            class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium px-3 py-1.5 rounded-lg border border-slate-700 transition cursor-pointer"
+          >
+            Cerrar ficha
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <form id="formEditarEquipo" class="lg:col-span-5 bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-3">
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-300">Editar Datos del Equipo</h3>
+          <input type="hidden" name="equipo_id" id="editEquipoId" />
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Usuario Asignado</label>
+            <input
+              id="editUsuarioAsignado"
+              name="usuario_asignado"
+              type="text"
+              placeholder="Dejar vacío para sin asignar"
+              class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:border-sky-500"
+            />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Estado Operativo</label>
+            <select
+              id="editEstadoEquipo"
+              name="estado"
+              class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:border-sky-500"
+            >
+              <option value="operativo">operativo</option>
+              <option value="en_reparacion">en_reparacion</option>
+              <option value="dado_de_baja">dado_de_baja</option>
+            </select>
+          </div>
+          <button
+            type="submit"
+            class="w-full bg-sky-600 hover:bg-sky-500 text-white text-xs font-medium px-4 py-2 rounded-lg transition cursor-pointer"
+          >
+            Guardar Cambios del Equipo
+          </button>
+        </form>
+
+        <div class="lg:col-span-7 bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-300">
+              Historial de Tickets del Equipo
+            </h3>
+            <span id="contadorTicketsDetalle" class="text-xs text-slate-400">0 registros</span>
+          </div>
+          <div id="historialTicketsEquipo" class="space-y-2.5 max-h-72 overflow-y-auto pr-1">
+            <p class="text-xs text-slate-500">Selecciona un equipo para ver su historial.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Grilla Principal: Equipos (izq) + Tickets (der) -->
+    <main class="grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
+      <!-- Columna Equipos -->
+      <section class="xl:col-span-7 space-y-6">
+        <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-5">
+          <h2 class="text-base font-semibold text-white mb-4">Registrar Nuevo Equipo</h2>
+          <form id="formEquipo" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Código Inventario *</label>
+              <input
+                name="codigo_inventario"
+                type="text"
+                required
+                placeholder="Ej. NB-015"
+                class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-500"
+              />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Tipo de Activo *</label>
+              <input
+                name="tipo"
+                type="text"
+                required
+                placeholder="Ej. Notebook, Desktop, Servidor"
+                class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-500"
+              />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Marca *</label>
+              <input
+                name="marca"
+                type="text"
+                required
+                placeholder="Ej. Lenovo"
+                class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-500"
+              />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Modelo *</label>
+              <input
+                name="modelo"
+                type="text"
+                required
+                placeholder="Ej. ThinkPad T14 Gen 4"
+                class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-500"
+              />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Usuario Asignado</label>
+              <input
+                name="usuario_asignado"
+                type="text"
+                placeholder="Ej. Camila Rojas (o vacío)"
+                class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-500"
+              />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Estado</label>
+              <select
+                name="estado"
+                class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-500"
+              >
+                <option value="operativo">operativo</option>
+                <option value="en_reparacion">en_reparacion</option>
+                <option value="dado_de_baja">dado_de_baja</option>
+              </select>
+            </div>
+            <div class="sm:col-span-2 pt-1">
+              <button
+                type="submit"
+                class="w-full sm:w-auto bg-sky-600 hover:bg-sky-500 text-white text-sm font-medium px-5 py-2.5 rounded-lg transition cursor-pointer"
+              >
+                Guardar Equipo
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-5 space-y-4">
+          <div class="flex flex-col gap-3">
+            <div class="flex items-center justify-between gap-2">
+              <h2 class="text-base font-semibold text-white">Inventario de Equipos</h2>
+              <button
+                id="btnLimpiarFiltrosEquipos"
+                type="button"
+                class="text-xs text-slate-400 hover:text-white underline cursor-pointer"
+              >
+                Limpiar filtros
+              </button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+              <input
+                id="buscarEquipo"
+                type="text"
+                placeholder="Buscar código, marca, modelo o usuario..."
+                class="sm:col-span-7 bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-sky-500"
+              />
+              <select
+                id="filtroEstadoEquipo"
+                class="sm:col-span-5 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-sky-500"
+              >
+                <option value="">Todos los estados</option>
+                <option value="operativo">operativo</option>
+                <option value="en_reparacion">en_reparacion</option>
+                <option value="dado_de_baja">dado_de_baja</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-sm">
+              <thead>
+                <tr class="border-b border-slate-800 text-xs uppercase text-slate-400">
+                  <th class="py-2.5 pr-3">Código</th>
+                  <th class="py-2.5 px-3">Equipo</th>
+                  <th class="py-2.5 px-3">Usuario</th>
+                  <th class="py-2.5 px-3">Estado</th>
+                  <th class="py-2.5 pl-3 text-right">Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="tablaEquipos" class="divide-y divide-slate-800/70">
+                <tr>
+                  <td colspan="5" class="py-6 text-center text-slate-500 text-xs">Cargando equipos...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="flex items-center justify-between pt-2 border-t border-slate-800/80 text-xs text-slate-400">
+            <span id="infoPaginacionEquipos">Página 1</span>
+            <div class="flex items-center gap-2">
+              <button
+                id="btnPrevEquipos"
+                type="button"
+                class="bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 px-3 py-1 rounded-lg border border-slate-700 cursor-pointer"
+              >
+                Anterior
+              </button>
+              <button
+                id="btnNextEquipos"
+                type="button"
+                class="bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 px-3 py-1 rounded-lg border border-slate-700 cursor-pointer"
+              >
+                Siguiente
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Columna Tickets -->
+      <section class="xl:col-span-5 space-y-6">
+        <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-5">
+          <h2 class="text-base font-semibold text-white mb-4">Nuevo Ticket / Mantenimiento</h2>
+          <form id="formTicket" class="space-y-3.5">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Equipo Asociado *</label>
+              <select
+                id="selectEquipoTicket"
+                name="equipo_id"
+                required
+                class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-500"
+              >
+                <option value="">Selecciona un equipo...</option>
+              </select>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Tipo de Registro *</label>
+                <select
+                  name="tipo_registro"
+                  required
+                  class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-500"
+                >
+                  <option value="fallo">fallo</option>
+                  <option value="mantenimiento">mantenimiento</option>
+                  <option value="respaldo">respaldo</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Estado Inicial</label>
+                <select
+                  name="estado"
+                  class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-500"
+                >
+                  <option value="abierto">abierto</option>
+                  <option value="en_progreso">en_progreso</option>
+                  <option value="cerrado">cerrado</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Descripción Técnica *</label>
+              <textarea
+                name="descripcion"
+                rows="3"
+                required
+                minlength="5"
+                placeholder="Describe el fallo, mantención preventiva o respaldo realizado..."
+                class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-500"
+              ></textarea>
+            </div>
+            <button
+              type="submit"
+              class="w-full bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium px-4 py-2.5 rounded-lg transition cursor-pointer"
+            >
+              Registrar Ticket
+            </button>
+          </form>
+        </div>
+
+        <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-5 space-y-4">
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <h2 class="text-base font-semibold text-white">Historial de Tickets</h2>
+              <button
+                id="btnLimpiarFiltrosTickets"
+                type="button"
+                class="text-xs text-slate-400 hover:text-white underline cursor-pointer"
+              >
+                Limpiar filtros
+              </button>
+            </div>
+            <input
+              id="buscarTicket"
+              type="text"
+              placeholder="Buscar palabra clave en descripción..."
+              class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-sky-500"
+            />
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <select
+                id="filtroEquipoTicket"
+                class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-sky-500"
+              >
+                <option value="">Todos los equipos</option>
+              </select>
+              <select
+                id="filtroEstadoTicket"
+                class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-sky-500"
+              >
+                <option value="">Todos los estados</option>
+                <option value="abierto">abierto</option>
+                <option value="en_progreso">en_progreso</option>
+                <option value="cerrado">cerrado</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="listaTickets" class="space-y-3">
+            <p class="text-center text-slate-500 text-xs py-6">Cargando tickets...</p>
+          </div>
+
+          <div class="flex items-center justify-between pt-2 border-t border-slate-800/80 text-xs text-slate-400">
+            <span id="infoPaginacionTickets">Página 1</span>
+            <div class="flex items-center gap-2">
+              <button
+                id="btnPrevTickets"
+                type="button"
+                class="bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 px-3 py-1 rounded-lg border border-slate-700 cursor-pointer"
+              >
+                Anterior
+              </button>
+              <button
+                id="btnNextTickets"
+                type="button"
+                class="bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 px-3 py-1 rounded-lg border border-slate-700 cursor-pointer"
+              >
+                Siguiente
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const LIMIT_EQUIPOS = 8;
+    const LIMIT_TICKETS = 8;
+
+    const apiInput = document.getElementById("apiBaseUrl");
+    const alertBanner = document.getElementById("alertBanner");
+    const alertText = document.getElementById("alertText");
+    const btnCloseAlert = document.getElementById("btnCloseAlert");
+
+    const formEquipo = document.getElementById("formEquipo");
+    const formTicket = document.getElementById("formTicket");
+    const formEditarEquipo = document.getElementById("formEditarEquipo");
+    const tablaEquipos = document.getElementById("tablaEquipos");
+    const listaTickets = document.getElementById("listaTickets");
+    const selectEquipoTicket = document.getElementById("selectEquipoTicket");
+
+    const buscarEquipo = document.getElementById("buscarEquipo");
+    const filtroEstadoEquipo = document.getElementById("filtroEstadoEquipo");
+    const buscarTicket = document.getElementById("buscarTicket");
+    const filtroEquipoTicket = document.getElementById("filtroEquipoTicket");
+    const filtroEstadoTicket = document.getElementById("filtroEstadoTicket");
+
+    const panelDetalleEquipo = document.getElementById("panelDetalleEquipo");
+    const detalleTituloEquipo = document.getElementById("detalleTituloEquipo");
+    const detalleSubtituloEquipo = document.getElementById("detalleSubtituloEquipo");
+    const historialTicketsEquipo = document.getElementById("historialTicketsEquipo");
+    const contadorTicketsDetalle = document.getElementById("contadorTicketsDetalle");
+
+    let equiposCache = [];
+    let offsetEquipos = 0;
+    let offsetTickets = 0;
+    let equipoSeleccionadoId = null;
+
+    function getBaseUrl() {
+      return apiInput.value.trim().replace(/\/+$/, "");
+    }
+
+    function showAlert(message, type = "info") {
+      alertText.textContent = message;
+      alertBanner.classList.remove(
+        "hidden",
+        "bg-emerald-500/10", "border-emerald-500/30", "text-emerald-300",
+        "bg-rose-500/10", "border-rose-500/30", "text-rose-300",
+        "bg-sky-500/10", "border-sky-500/30", "text-sky-300"
+      );
+      if (type === "success") {
+        alertBanner.classList.add("bg-emerald-500/10", "border-emerald-500/30", "text-emerald-300");
+      } else if (type === "error") {
+        alertBanner.classList.add("bg-rose-500/10", "border-rose-500/30", "text-rose-300");
+      } else {
+        alertBanner.classList.add("bg-sky-500/10", "border-sky-500/30", "text-sky-300");
+      }
+    }
+
+    btnCloseAlert.addEventListener("click", () => alertBanner.classList.add("hidden"));
+
+    async function apiFetch(path, options = {}) {
+      const url = `${getBaseUrl()}${path}`;
+      const response = await fetch(url, {
+        headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+        ...options,
+      });
+
+      if (response.status === 204) return null;
+
+      let data = null;
+      const contentType = response.headers.get("content-type") || "";
+      if (contentType.includes("application/json")) {
+        data = await response.json();
+      }
+
+      if (!response.ok) {
+        const detail = typeof data?.detail === "string"
+          ? data.detail
+          : Array.isArray(data?.detail)
+          ? data.detail.map((d) => d.msg).join(" · ")
+          : `Error HTTP ${response.status}`;
+        const err = new Error(detail);
+        err.status = response.status;
+        throw err;
+      }
+
+      return data;
+    }
+
+    function badgeEstadoEquipo(estado) {
+      const styles = {
+        operativo: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
+        en_reparacion: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+        dado_de_baja: "bg-slate-700/60 text-slate-300 border-slate-600",
+      };
+      return styles[estado] || "bg-slate-800 text-slate-300 border-slate-700";
+    }
+
+    function badgeEstadoTicket(estado) {
+      const styles = {
+        abierto: "bg-rose-500/15 text-rose-300 border-rose-500/30",
+        en_progreso: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+        cerrado: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
+      };
+      return styles[estado] || "bg-slate-800 text-slate-300 border-slate-700";
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+    }
+
+    async function cargarResumen() {
+      const resumen = await apiFetch("/equipos/resumen");
+      document.getElementById("statTotalEquipos").textContent = resumen.total_equipos ?? 0;
+      document.getElementById("statOperativos").textContent = resumen.por_estado?.operativo ?? 0;
+      document.getElementById("statReparacion").textContent = resumen.por_estado?.en_reparacion ?? 0;
+      document.getElementById("statTicketsAbiertos").textContent = resumen.tickets_abiertos ?? 0;
+    }
+
+    async function cargarTodosLosEquiposParaSelects() {
+      const todos = await apiFetch("/equipos/?limit=200");
+      equiposCache = todos;
+
+      const prevSelectTicket = selectEquipoTicket.value;
+      const prevFiltroTicket = filtroEquipoTicket.value;
+
+      selectEquipoTicket.innerHTML = '<option value="">Selecciona un equipo...</option>';
+      filtroEquipoTicket.innerHTML = '<option value="">Todos los equipos</option>';
+
+      for (const eq of todos) {
+        const label = `${eq.codigo_inventario} · ${eq.marca} ${eq.modelo} (ID ${eq.id})`;
+        const optForm = document.createElement("option");
+        optForm.value = eq.id;
+        optForm.textContent = label;
+        selectEquipoTicket.appendChild(optForm);
+
+        const optFilter = document.createElement("option");
+        optFilter.value = eq.id;
+        optFilter.textContent = label;
+        filtroEquipoTicket.appendChild(optFilter);
+      }
+
+      if (prevSelectTicket) selectEquipoTicket.value = prevSelectTicket;
+      if (prevFiltroTicket) filtroEquipoTicket.value = prevFiltroTicket;
+    }
+
+    async function cargarEquipos() {
+      const params = new URLSearchParams();
+      if (filtroEstadoEquipo.value) params.set("estado", filtroEstadoEquipo.value);
+      if (buscarEquipo.value.trim()) params.set("q", buscarEquipo.value.trim());
+      params.set("limit", String(LIMIT_EQUIPOS));
+      params.set("offset", String(offsetEquipos));
+
+      const equipos = await apiFetch(`/equipos/?${params.toString()}`);
+
+      const pagina = Math.floor(offsetEquipos / LIMIT_EQUIPOS) + 1;
+      document.getElementById("infoPaginacionEquipos").textContent =
+        `Página ${pagina} · Mostrando ${equipos.length}`;
+      document.getElementById("btnPrevEquipos").disabled = offsetEquipos === 0;
+      document.getElementById("btnNextEquipos").disabled = equipos.length < LIMIT_EQUIPOS;
+
+      if (!equipos.length) {
+        tablaEquipos.innerHTML = `
+          <tr>
+            <td colspan="5" class="py-6 text-center text-slate-500 text-xs">
+              No hay equipos registrados para los filtros actuales.
+            </td>
+          </tr>`;
+        return;
+      }
+
+      tablaEquipos.innerHTML = equipos
+        .map(
+          (eq) => `
+          <tr class="hover:bg-slate-800/40 transition">
+            <td class="py-3 pr-3 font-mono text-xs text-sky-300 font-semibold">${escapeHtml(eq.codigo_inventario)}</td>
+            <td class="py-3 px-3">
+              <div class="font-medium text-white">${escapeHtml(eq.marca)} ${escapeHtml(eq.modelo)}</div>
+              <div class="text-xs text-slate-400">${escapeHtml(eq.tipo)} · ID #${eq.id}</div>
+            </td>
+            <td class="py-3 px-3 text-xs text-slate-300">
+              ${eq.usuario_asignado ? escapeHtml(eq.usuario_asignado) : '<span class="text-slate-500 italic">Sin asignar</span>'}
+            </td>
+            <td class="py-3 px-3">
+              <select
+                data-equipo-estado="${eq.id}"
+                class="text-xs rounded-full px-2.5 py-1 border font-medium bg-slate-900 cursor-pointer ${badgeEstadoEquipo(eq.estado)}"
+              >
+                <option value="operativo" ${eq.estado === "operativo" ? "selected" : ""}>operativo</option>
+                <option value="en_reparacion" ${eq.estado === "en_reparacion" ? "selected" : ""}>en_reparacion</option>
+                <option value="dado_de_baja" ${eq.estado === "dado_de_baja" ? "selected" : ""}>dado_de_baja</option>
+              </select>
+            </td>
+            <td class="py-3 pl-3 text-right space-x-2 whitespace-nowrap">
+              <button
+                data-ver-equipo="${eq.id}"
+                type="button"
+                class="text-xs text-sky-400 hover:text-sky-300 hover:underline cursor-pointer"
+              >
+                Historial
+              </button>
+              <button
+                data-delete-equipo="${eq.id}"
+                type="button"
+                class="text-xs text-rose-400 hover:text-rose-300 hover:underline cursor-pointer"
+              >
+                Eliminar
+              </button>
+            </td>
+          </tr>`
+        )
+        .join("");
+
+      tablaEquipos.querySelectorAll("[data-equipo-estado]").forEach((sel) => {
+        sel.addEventListener("change", async (e) => {
+          const id = e.target.getAttribute("data-equipo-estado");
+          const nuevoEstado = e.target.value;
+          try {
+            await apiFetch(`/equipos/${id}`, {
+              method: "PATCH",
+              body: JSON.stringify({ estado: nuevoEstado }),
+            });
+            showAlert(`Estado del equipo #${id} actualizado a '${nuevoEstado}'.`, "success");
+            await refrescarTodo();
+          } catch (err) {
+            showAlert(err.message, "error");
+            await cargarEquipos();
+          }
+        });
+      });
+
+      tablaEquipos.querySelectorAll("[data-ver-equipo]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const id = Number(btn.getAttribute("data-ver-equipo"));
+          await abrirDetalleEquipo(id);
+        });
+      });
+
+      tablaEquipos.querySelectorAll("[data-delete-equipo]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const id = Number(btn.getAttribute("data-delete-equipo"));
+          await eliminarEquipoConConfirmacion(id);
+        });
+      });
+    }
+
+    async function eliminarEquipoConConfirmacion(id) {
+      if (!confirm(`¿Seguro que deseas eliminar el equipo #${id}?`)) return;
+      try {
+        await apiFetch(`/equipos/${id}`, { method: "DELETE" });
+        if (equipoSeleccionadoId === id) cerrarDetalleEquipo();
+        showAlert(`Equipo #${id} eliminado con éxito.`, "success");
+        await refrescarTodo();
+      } catch (err) {
+        if (err.status === 409) {
+          const forzar = confirm(
+            `${err.message}\n\n¿Deseas forzar la eliminación y borrar también sus tickets asociados?`
+          );
+          if (forzar) {
+            try {
+              await apiFetch(`/equipos/${id}?forzar=true`, { method: "DELETE" });
+              if (equipoSeleccionadoId === id) cerrarDetalleEquipo();
+              showAlert(`Equipo #${id} y sus tickets fueron eliminados forzadamente.`, "success");
+              await refrescarTodo();
+            } catch (err2) {
+              showAlert(err2.message, "error");
+            }
+          }
+        } else {
+          showAlert(err.message, "error");
+        }
+      }
+    }
+
+    async function abrirDetalleEquipo(id) {
+      try {
+        const [eq, ticketsEq] = await Promise.all([
+          apiFetch(`/equipos/${id}`),
+          apiFetch(`/tickets/?equipo_id=${id}&limit=100`),
+        ]);
+        equipoSeleccionadoId = eq.id;
+        panelDetalleEquipo.classList.remove("hidden");
+        detalleTituloEquipo.textContent = `${eq.codigo_inventario} · ${eq.marca} ${eq.modelo}`;
+        detalleSubtituloEquipo.textContent =
+          `ID #${eq.id} · Tipo: ${eq.tipo} · Usuario: ${eq.usuario_asignado || "Sin asignar"} · Estado: ${eq.estado}`;
+
+        document.getElementById("editEquipoId").value = eq.id;
+        document.getElementById("editUsuarioAsignado").value = eq.usuario_asignado || "";
+        document.getElementById("editEstadoEquipo").value = eq.estado;
+        selectEquipoTicket.value = String(eq.id);
+
+        contadorTicketsDetalle.textContent = `${ticketsEq.length} registro(s)`;
+        if (!ticketsEq.length) {
+          historialTicketsEquipo.innerHTML =
+            '<p class="text-xs text-slate-500">Este equipo aún no tiene tickets registrados.</p>';
+        } else {
+          historialTicketsEquipo.innerHTML = ticketsEq
+            .map(
+              (tk) => `
+              <div class="bg-slate-900 border border-slate-800 rounded-lg p-3 space-y-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-semibold uppercase text-sky-300">#${tk.id} · ${escapeHtml(tk.tipo_registro)}</span>
+                  <span class="text-xs rounded-full px-2 py-0.5 border ${badgeEstadoTicket(tk.estado)}">${escapeHtml(tk.estado)}</span>
+                </div>
+                <p class="text-xs text-slate-300">${escapeHtml(tk.descripcion)}</p>
+                <p class="text-[11px] text-slate-500">${new Date(tk.creado_en).toLocaleString()}</p>
+              </div>`
+            )
+            .join("");
+        }
+        panelDetalleEquipo.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      } catch (err) {
+        showAlert(err.message, "error");
+      }
+    }
+
+    function cerrarDetalleEquipo() {
+      equipoSeleccionadoId = null;
+      panelDetalleEquipo.classList.add("hidden");
+    }
+
+    document.getElementById("btnCerrarDetalle").addEventListener("click", cerrarDetalleEquipo);
+    document.getElementById("btnFiltrarTicketsDesdeDetalle").addEventListener("click", async () => {
+      if (!equipoSeleccionadoId) return;
+      filtroEquipoTicket.value = String(equipoSeleccionadoId);
+      offsetTickets = 0;
+      await cargarTickets();
+    });
+
+    formEditarEquipo.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const id = document.getElementById("editEquipoId").value;
+      const usuarioVal = document.getElementById("editUsuarioAsignado").value.trim();
+      const estadoVal = document.getElementById("editEstadoEquipo").value;
+      try {
+        await apiFetch(`/equipos/${id}`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            usuario_asignado: usuarioVal || null,
+            estado: estadoVal,
+          }),
+        });
+        showAlert(`Datos del equipo #${id} actualizados.`, "success");
+        await refrescarTodo();
+        await abrirDetalleEquipo(Number(id));
+      } catch (err) {
+        showAlert(err.message, "error");
+      }
+    });
+
+    function etiquetaEquipo(equipoId) {
+      const found = equiposCache.find((e) => e.id === equipoId);
+      return found ? `${found.codigo_inventario} (${found.marca} ${found.modelo})` : `Equipo #${equipoId}`;
+    }
+
+    async function cargarTickets() {
+      const params = new URLSearchParams();
+      if (filtroEquipoTicket.value) params.set("equipo_id", filtroEquipoTicket.value);
+      if (filtroEstadoTicket.value) params.set("estado", filtroEstadoTicket.value);
+      if (buscarTicket.value.trim()) params.set("q", buscarTicket.value.trim());
+      params.set("limit", String(LIMIT_TICKETS));
+      params.set("offset", String(offsetTickets));
+
+      const tickets = await apiFetch(`/tickets/?${params.toString()}`);
+
+      const pagina = Math.floor(offsetTickets / LIMIT_TICKETS) + 1;
+      document.getElementById("infoPaginacionTickets").textContent =
+        `Página ${pagina} · Mostrando ${tickets.length}`;
+      document.getElementById("btnPrevTickets").disabled = offsetTickets === 0;
+      document.getElementById("btnNextTickets").disabled = tickets.length < LIMIT_TICKETS;
+
+      if (!tickets.length) {
+        listaTickets.innerHTML = `
+          <p class="text-center text-slate-500 text-xs py-6">
+            No hay tickets registrados con los filtros actuales.
+          </p>`;
+        return;
+      }
+
+      listaTickets.innerHTML = tickets
+        .map(
+          (tk) => `
+          <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3.5 space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-mono text-slate-400">#${tk.id}</span>
+                <select
+                  data-ticket-tipo="${tk.id}"
+                  class="text-xs font-semibold uppercase px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30 cursor-pointer"
+                >
+                  <option value="fallo" ${tk.tipo_registro === "fallo" ? "selected" : ""}>fallo</option>
+                  <option value="mantenimiento" ${tk.tipo_registro === "mantenimiento" ? "selected" : ""}>mantenimiento</option>
+                  <option value="respaldo" ${tk.tipo_registro === "respaldo" ? "selected" : ""}>respaldo</option>
+                </select>
+              </div>
+              <select
+                data-ticket-estado="${tk.id}"
+                class="text-xs rounded-full px-2.5 py-0.5 border font-medium bg-slate-900 cursor-pointer ${badgeEstadoTicket(tk.estado)}"
+              >
+                <option value="abierto" ${tk.estado === "abierto" ? "selected" : ""}>abierto</option>
+                <option value="en_progreso" ${tk.estado === "en_progreso" ? "selected" : ""}>en_progreso</option>
+                <option value="cerrado" ${tk.estado === "cerrado" ? "selected" : ""}>cerrado</option>
+              </select>
+            </div>
+            <p class="text-xs font-medium text-slate-200">${escapeHtml(etiquetaEquipo(tk.equipo_id))}</p>
+            <p data-ticket-desc-texto="${tk.id}" class="text-xs text-slate-400 leading-relaxed">${escapeHtml(tk.descripcion)}</p>
+            <div class="flex items-center justify-between pt-1">
+              <span class="text-[11px] text-slate-500">${new Date(tk.creado_en).toLocaleString()}</span>
+              <div class="space-x-2">
+                <button
+                  data-editar-ticket="${tk.id}"
+                  type="button"
+                  class="text-xs text-sky-400 hover:text-sky-300 hover:underline cursor-pointer"
+                >
+                  Editar desc.
+                </button>
+                <button
+                  data-delete-ticket="${tk.id}"
+                  type="button"
+                  class="text-xs text-rose-400 hover:text-rose-300 hover:underline cursor-pointer"
+                >
+                  Eliminar
+                </button>
+              </div>
+            </div>
+          </div>`
+        )
+        .join("");
+
+      listaTickets.querySelectorAll("[data-ticket-tipo]").forEach((sel) => {
+        sel.addEventListener("change", async (e) => {
+          const id = e.target.getAttribute("data-ticket-tipo");
+          try {
+            await apiFetch(`/tickets/${id}`, {
+              method: "PATCH",
+              body: JSON.stringify({ tipo_registro: e.target.value }),
+            });
+            showAlert(`Tipo del ticket #${id} actualizado.`, "success");
+            await cargarTickets();
+          } catch (err) {
+            showAlert(err.message, "error");
+            await cargarTickets();
+          }
+        });
+      });
+
+      listaTickets.querySelectorAll("[data-ticket-estado]").forEach((sel) => {
+        sel.addEventListener("change", async (e) => {
+          const id = e.target.getAttribute("data-ticket-estado");
+          try {
+            await apiFetch(`/tickets/${id}`, {
+              method: "PATCH",
+              body: JSON.stringify({ estado: e.target.value }),
+            });
+            showAlert(`Estado del ticket #${id} actualizado a '${e.target.value}'.`, "success");
+            await Promise.all([cargarTickets(), cargarResumen()]);
+          } catch (err) {
+            showAlert(err.message, "error");
+            await cargarTickets();
+          }
+        });
+      });
+
+      listaTickets.querySelectorAll("[data-editar-ticket]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const id = Number(btn.getAttribute("data-editar-ticket"));
+          const actual = listaTickets.querySelector(`[data-ticket-desc-texto="${id}"]`)?.textContent || "";
+          const nuevaDesc = prompt("Nueva descripción técnica (mínimo 5 caracteres):", actual);
+          if (nuevaDesc === null) return;
+          if (nuevaDesc.trim().length < 5) {
+            showAlert("La descripción debe tener al menos 5 caracteres.", "error");
+            return;
+          }
+          try {
+            await apiFetch(`/tickets/${id}`, {
+              method: "PATCH",
+              body: JSON.stringify({ descripcion: nuevaDesc.trim() }),
+            });
+            showAlert(`Descripción del ticket #${id} actualizada.`, "success");
+            await cargarTickets();
+            if (equipoSeleccionadoId) await abrirDetalleEquipo(equipoSeleccionadoId);
+          } catch (err) {
+            showAlert(err.message, "error");
+          }
+        });
+      });
+
+      listaTickets.querySelectorAll("[data-delete-ticket]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const id = Number(btn.getAttribute("data-delete-ticket"));
+          if (!confirm(`¿Eliminar el ticket #${id}?`)) return;
+          try {
+            await apiFetch(`/tickets/${id}`, { method: "DELETE" });
+            showAlert(`Ticket #${id} eliminado.`, "success");
+            await Promise.all([cargarTickets(), cargarResumen()]);
+            if (equipoSeleccionadoId) await abrirDetalleEquipo(equipoSeleccionadoId);
+          } catch (err) {
+            showAlert(err.message, "error");
+          }
+        });
+      });
+    }
+
+    formEquipo.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btnSubmit = formEquipo.querySelector('button[type="submit"]');
+      btnSubmit.disabled = true;
+      const fd = new FormData(formEquipo);
+      const usuarioRaw = String(fd.get("usuario_asignado") || "").trim();
+      const payload = {
+        codigo_inventario: String(fd.get("codigo_inventario") || "").trim(),
+        tipo: String(fd.get("tipo") || "").trim(),
+        marca: String(fd.get("marca") || "").trim(),
+        modelo: String(fd.get("modelo") || "").trim(),
+        usuario_asignado: usuarioRaw || null,
+        estado: String(fd.get("estado") || "operativo"),
+      };
+
+      try {
+        await apiFetch("/equipos/", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        formEquipo.reset();
+        offsetEquipos = 0;
+        showAlert(`Equipo '${payload.codigo_inventario}' registrado con éxito.`, "success");
+        await refrescarTodo();
+      } catch (err) {
+        showAlert(err.message, "error");
+      } finally {
+        btnSubmit.disabled = false;
+      }
+    });
+
+    formTicket.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btnSubmit = formTicket.querySelector('button[type="submit"]');
+      btnSubmit.disabled = true;
+      const fd = new FormData(formTicket);
+      const payload = {
+        equipo_id: Number(fd.get("equipo_id")),
+        tipo_registro: String(fd.get("tipo_registro") || "fallo"),
+        descripcion: String(fd.get("descripcion") || "").trim(),
+        estado: String(fd.get("estado") || "abierto"),
+      };
+
+      try {
+        await apiFetch("/tickets/", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        formTicket.reset();
+        offsetTickets = 0;
+        showAlert("Ticket registrado en el historial del equipo.", "success");
+        await Promise.all([cargarTickets(), cargarResumen()]);
+        if (equipoSeleccionadoId === payload.equipo_id) {
+          await abrirDetalleEquipo(payload.equipo_id);
+        }
+      } catch (err) {
+        showAlert(err.message, "error");
+      } finally {
+        btnSubmit.disabled = false;
+      }
+    });
+
+    buscarEquipo.addEventListener("input", () => {
+      offsetEquipos = 0;
+      cargarEquipos().catch((e) => showAlert(e.message, "error"));
+    });
+    filtroEstadoEquipo.addEventListener("change", () => {
+      offsetEquipos = 0;
+      cargarEquipos().catch((e) => showAlert(e.message, "error"));
+    });
+    document.getElementById("btnLimpiarFiltrosEquipos").addEventListener("click", () => {
+      buscarEquipo.value = "";
+      filtroEstadoEquipo.value = "";
+      offsetEquipos = 0;
+      cargarEquipos().catch((e) => showAlert(e.message, "error"));
+    });
+    document.getElementById("btnPrevEquipos").addEventListener("click", () => {
+      offsetEquipos = Math.max(0, offsetEquipos - LIMIT_EQUIPOS);
+      cargarEquipos().catch((e) => showAlert(e.message, "error"));
+    });
+    document.getElementById("btnNextEquipos").addEventListener("click", () => {
+      offsetEquipos += LIMIT_EQUIPOS;
+      cargarEquipos().catch((e) => showAlert(e.message, "error"));
+    });
+
+    buscarTicket.addEventListener("input", () => {
+      offsetTickets = 0;
+      cargarTickets().catch((e) => showAlert(e.message, "error"));
+    });
+    filtroEquipoTicket.addEventListener("change", () => {
+      offsetTickets = 0;
+      cargarTickets().catch((e) => showAlert(e.message, "error"));
+    });
+    filtroEstadoTicket.addEventListener("change", () => {
+      offsetTickets = 0;
+      cargarTickets().catch((e) => showAlert(e.message, "error"));
+    });
+    document.getElementById("btnLimpiarFiltrosTickets").addEventListener("click", () => {
+      buscarTicket.value = "";
+      filtroEquipoTicket.value = "";
+      filtroEstadoTicket.value = "";
+      offsetTickets = 0;
+      cargarTickets().catch((e) => showAlert(e.message, "error"));
+    });
+    document.getElementById("btnPrevTickets").addEventListener("click", () => {
+      offsetTickets = Math.max(0, offsetTickets - LIMIT_TICKETS);
+      cargarTickets().catch((e) => showAlert(e.message, "error"));
+    });
+    document.getElementById("btnNextTickets").addEventListener("click", () => {
+      offsetTickets += LIMIT_TICKETS;
+      cargarTickets().catch((e) => showAlert(e.message, "error"));
+    });
+
+    document.getElementById("btnRefreshAll").addEventListener("click", () => refrescarTodo());
+
+    async function refrescarTodo() {
+      try {
+        await Promise.all([cargarResumen(), cargarTodosLosEquiposParaSelects()]);
+        await Promise.all([cargarEquipos(), cargarTickets()]);
+      } catch (err) {
+        showAlert(`No se pudo conectar con la API (${getBaseUrl()}): ${err.message}`, "error");
+      }
+    }
+
+    refrescarTodo();
+  </script>
+</body>
+</html>
