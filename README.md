@@ -13,23 +13,44 @@ Aplicación web y API REST construida con **FastAPI**, **SQLAlchemy**, **Pydanti
 
 ## Arquitectura del proyecto
 
-```text
-gestor-inventario-ti/
-├── app/
-│   ├── __init__.py
-│   ├── config.py          # Configuración mediante variables de entorno y rutas base
-│   ├── database.py        # Engine, SessionLocal, Base y dependencia get_db
-│   ├── models.py          # Modelos ORM: Equipo y Ticket (relación 1:N)
-│   ├── schemas.py         # Esquemas Pydantic para validación y respuestas
-│   ├── main.py            # Aplicación FastAPI, CORS, logging rotativo, / y /health
-│   └── routers/
-│       ├── __init__.py
-│       ├── equipos.py     # Endpoints de equipos y /equipos/resumen
-│       └── tickets.py     # Endpoints de tickets
-├── static/
-│   └── index.html         # Interfaz web SPA con Tailwind CSS y fetch
-├── tests/
-│   ├── conftest.py        # Fixtures de prueba con SQLite en memoria
-│   └── test_inventario.py # Suite de pruebas de integración de la API
-├── .gitignore
-└── README.md
+- `app/config.py`: Configuración mediante variables de entorno y rutas base.
+- `app/database.py`: Engine, SessionLocal, Base y dependencia `get_db`.
+- `app/models.py`: Modelos ORM `Equipo` y `Ticket` (relación `1:N`).
+- `app/schemas.py`: Esquemas Pydantic para validación y respuestas.
+- `app/main.py`: Aplicación FastAPI, CORS, logging rotativo, `/` y `/health`.
+- `app/routers/equipos.py` y `app/routers/tickets.py`: Endpoints REST del dominio.
+- `static/index.html`: Interfaz web SPA con Tailwind CSS y `fetch`.
+- `tests/conftest.py` y `tests/test_inventario.py`: Fixtures y pruebas de integración.
+
+## Requisitos e instalación
+
+1. Clona el repositorio y entra al directorio:
+   `git clone https://github.com/ashley-toloza/gestor-inventario-ti.git && cd gestor-inventario-ti`
+2. Crea y activa un entorno virtual:
+   `python -m venv .venv` y `source .venv/Scripts/activate`
+3. Instala las dependencias:
+   `pip install fastapi uvicorn sqlalchemy pydantic pytest httpx`
+
+## Ejecución
+
+Inicia el servidor con `uvicorn app.main:app --reload`:
+- Interfaz web: `http://127.0.0.1:8000/`
+- Swagger UI: `http://127.0.0.1:8000/docs`
+- Health check: `http://127.0.0.1:8000/health`
+
+## Variables de entorno opcionales
+
+- `DATABASE_URL` (por defecto `sqlite:///./inventario_ti.db`)
+- `LOG_LEVEL` (por defecto `INFO`)
+- `LOG_DIR` (por defecto `./logs`), `LOG_FILE` (por defecto `app.log`), `LOG_MAX_BYTES` (`1048576`), `LOG_BACKUP_COUNT` (`3`)
+- `SQL_ECHO` (por defecto `false`)
+
+## Endpoints principales
+
+- `GET /equipos/resumen` — Totales, estados y tickets abiertos.
+- `GET /equipos/`, `POST /equipos/`, `GET /equipos/{id}`, `PATCH /equipos/{id}`, `DELETE /equipos/{id}` (acepta `?forzar=true`).
+- `GET /tickets/`, `POST /tickets/`, `GET /tickets/{id}`, `PATCH /tickets/{id}`, `DELETE /tickets/{id}`.
+
+## Pruebas automatizadas
+
+Ejecuta `python -m pytest -v`.
